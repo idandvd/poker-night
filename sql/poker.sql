@@ -1,6 +1,7 @@
 -- Poker nights storage, in its own "poker" schema of the Personal Supabase project.
--- The site never reads the tables directly: it calls the public.poker_* functions below,
--- which only work for a signed-in owner listed in poker.owners.
+-- No sign-in (Idan's choice, like the Eilat site): anyone with the site's address can read and save,
+-- through the public.poker_* functions below. The tables themselves are closed to the browser, and
+-- poker.history keeps every previous version, so a bad or malicious save can always be undone by hand.
 -- Safe to run again (everything is "if not exists" / "or replace").
 
 create schema if not exists poker;
@@ -16,6 +17,7 @@ create table if not exists poker.docs (
 alter table poker.docs enable row level security;
 
 -- Every change keeps the previous version, so nothing is ever really lost.
+-- Not reachable from the site; restore from the Supabase SQL editor.
 create table if not exists poker.history (
   seq bigint generated always as identity primary key,
   kind text not null,
@@ -26,12 +28,6 @@ create table if not exists poker.history (
   changed_by text
 );
 alter table poker.history enable row level security;
-
--- Who may use the app (Google sign-in email).
-create table if not exists poker.owners (email text primary key);
-alter table poker.owners enable row level security;
--- Add the owner once, by hand (not kept in this public file):
--- insert into poker.owners (email) values ('<google email>') on conflict do nothing;
 
 revoke all on schema poker from public, anon, authenticated;
 revoke all on all tables in schema poker from public, anon, authenticated;
@@ -48,7 +44,7 @@ begin
     case when tg_op = 'DELETE' then old.id else new.id end,
     case when tg_op = 'INSERT' then null else old.data end,
     case when tg_op = 'DELETE' then null else new.data end,
-    auth.jwt() ->> 'email'
+    coalesce(auth.jwt() ->> 'email', auth.role())
   );
   return null;
 end $$;
@@ -57,31 +53,19 @@ drop trigger if exists docs_history on poker.docs;
 create trigger docs_history after insert or update or delete on poker.docs
   for each row execute function poker.log_change();
 
-create or replace function poker.is_owner() returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from poker.owners o where o.email = lower(coalesce(auth.jwt() ->> 'email', ''))
-  )
-$$;
-
--- Who am I, and may I use the app?
-create or replace function public.poker_me() returns jsonb
-language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('email', auth.jwt() ->> 'email', 'owner', poker.is_owner())
-$$;
+-- The first version had a Google sign-in check; removed.
+drop function if exists public.poker_me();
+drop function if exists poker.is_owner();
+drop table if exists poker.owners;
 
 -- All documents, as a JSON array of {kind, id, data, updated_at}.
 create or replace function public.poker_list() returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
-begin
-  if not poker.is_owner() then
-    raise exception 'not allowed' using errcode = '42501';
-  end if;
-  return coalesce(
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
     (select jsonb_agg(jsonb_build_object('kind', d.kind, 'id', d.id, 'data', d.data, 'updated_at', d.updated_at))
        from poker.docs d),
-    '[]'::jsonb);
-end $$;
+    '[]'::jsonb)
+$$;
 
 -- Save changed documents and remove deleted ones in one call.
 -- p_put: [{kind, id, data}], p_del: [{kind, id}]
@@ -90,9 +74,6 @@ language plpgsql security definer set search_path = '' as $$
 declare
   r jsonb;
 begin
-  if not poker.is_owner() then
-    raise exception 'not allowed' using errcode = '42501';
-  end if;
   for r in select value from jsonb_array_elements(coalesce(p_put, '[]'::jsonb)) loop
     insert into poker.docs (kind, id, data, updated_at)
     values (r ->> 'kind', r ->> 'id', r -> 'data', now())
@@ -110,10 +91,8 @@ language sql stable security definer set search_path = '' as $$
   select 1
 $$;
 
-revoke execute on function public.poker_me(), public.poker_list(), public.poker_save(jsonb, jsonb), public.poker_ping()
-  from public, anon, authenticated;
-grant execute on function public.poker_me(), public.poker_list(), public.poker_save(jsonb, jsonb) to authenticated;
-grant execute on function public.poker_ping() to anon, authenticated;
+revoke execute on function public.poker_list(), public.poker_save(jsonb, jsonb), public.poker_ping() from public;
+grant execute on function public.poker_list(), public.poker_save(jsonb, jsonb), public.poker_ping() to anon, authenticated;
 
 -- Starting data (settings + the players list) was inserted once by hand, not kept in this public file.
 -- Without it the app starts with made-up players (DEFAULT_PLAYERS in logic.js) that can be renamed in Settings.

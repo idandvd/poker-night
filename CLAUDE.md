@@ -4,7 +4,7 @@ Idan's app for his weekly poker night: buy-ins, cash-out count, ganya, shared bi
 
 ## Where things run
 - Site: https://idandvd.github.io/poker-night/ – GitHub Pages from `main` of `idandvd/poker-night` (public repo, code only). A push to `main` is the deploy (about a minute).
-- Data: Supabase project "Personal" (`wuagifnxcjpcfqekqzgk`, was Chappy's), schema `poker`, created by [sql/poker.sql](sql/poker.sql). The browser reaches it only through `public.poker_me / poker_list / poker_save` (owner's Google account, listed in `poker.owners`); `poker.history` keeps every previous version. Google sign-in returns to `https://idandvd.github.io/poker-night/**` (Supabase → Auth → URL Configuration).
+- Data: Supabase project "Personal" (`wuagifnxcjpcfqekqzgk`, was Chappy's), schema `poker`, created by [sql/poker.sql](sql/poker.sql). The browser calls `public.poker_list / poker_save` over REST with the public key – no sign-in, Idan's choice (anyone with the address can read and write, like his Eilat site). The tables are closed to the browser; `poker.history` keeps every previous version for restoring by hand. (A Google sign-in was built first and removed; its redirect URL is still listed in Supabase → Auth → URL Configuration, unused.)
 - `.github/workflows/keepalive.yml` pings `poker_ping` every 3 days so the free project does not pause.
 
 ## Code

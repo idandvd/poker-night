@@ -8,8 +8,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LOCAL = new URLSearchParams(location.search).has('local') || !supabaseConfig.url;
 
 let store = null;
-let sb = null;
-let userEmail = '';
 const ui = { dialog: null, syncStatus: '' };
 
 const S = () => store.state;
@@ -433,10 +431,10 @@ function viewSettings() {
       <p class="hint">שינוי ערך הכניסה או הגניה חל מהערב הבא; ערבים קיימים שומרים את הערכים שלהם.</p>
     </div>
 
-    <h2>חשבון</h2>
+    <h2>שמירה</h2>
     <div class="card">
       ${LOCAL ? '<p>מצב בדיקה: הנתונים נשמרים רק בדפדפן הזה.</p>'
-        : `<div class="row"><span>מחובר כ-<b>${esc(userEmail)}</b></span><button class="btn small ghost" data-a="logout">התנתק</button></div>`}
+        : '<p class="hint">הנתונים נשמרים ב-Supabase (פרויקט Personal), ועותק נשאר בטלפון לעבודה בלי אינטרנט. אין כניסה עם סיסמה: כל מי שיש לו את כתובת האתר יכול לראות ולשנות. כל שינוי נשמר גם בהיסטוריה, אז אפשר לשחזר.</p>'}
     </div>
   `;
 }
@@ -845,16 +843,6 @@ const actions = {
   archivePlayer: d => store.act(`הסתרת ${nameOf(d.pid)}`, s => { s.players[d.pid].archived = true; s.players[d.pid].regular = false; }),
   unarchivePlayer: d => store.act(`החזרת ${nameOf(d.pid)}`, s => { s.players[d.pid].archived = false; }),
   deletePlayer: d => store.act(`מחיקת ${nameOf(d.pid)}`, s => { delete s.players[d.pid]; }),
-  logout: async () => {
-    if (!confirm('להתנתק? הנתונים נשארים שמורים בשרת.')) return;
-    await store.flush();
-    store.clearLocal();
-    await sb.auth.signOut();
-    location.reload();
-  },
-  login: async () => {
-    await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
-  },
 };
 
 function saveMessage(nightId, text) {
@@ -951,6 +939,16 @@ function showGate(html) {
 
 const DEFAULTS = { settings: L.DEFAULT_SETTINGS, players: L.DEFAULT_PLAYERS };
 
+async function rpc(fn, body = {}) {
+  const r = await fetch(`${supabaseConfig.url}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: supabaseConfig.key, Authorization: `Bearer ${supabaseConfig.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
 async function boot() {
   if (LOCAL) {
     document.body.classList.add('local');
@@ -960,27 +958,12 @@ async function boot() {
     return;
   }
   setStatus('loading');
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/+esm');
-  sb = createClient(supabaseConfig.url, supabaseConfig.key, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'pkce' } });
-  const { data: { session } } = await sb.auth.getSession();
-  if (location.search.includes('code=')) history.replaceState(null, '', location.pathname + location.hash);
-  if (!session) {
-    showGate(`<div class="gate"><div class="logo">♠</div><h1>ערב פוקר</h1><p class="muted">התחברות פעם אחת בכל מכשיר</p>
-      <button class="btn primary big" data-a="login">התחבר עם Google</button></div>`);
-    return;
-  }
-  userEmail = session.user.email;
+  // No sign-in (like the Eilat site): the database functions are open to the public key.
   const backend = {
-    load: async () => { const { data, error } = await sb.rpc('poker_list'); if (error) throw error; return data; },
-    save: async (put, del) => { const { error } = await sb.rpc('poker_save', { p_put: put, p_del: del }); if (error) throw error; },
+    load: () => rpc('poker_list'),
+    save: (put, del) => rpc('poker_save', { p_put: put, p_del: del }),
   };
   store = createStore({ backend, defaults: DEFAULTS, ns: 'poker', onChange: render, onStatus: setStatus });
-  const { data: meInfo, error: meErr } = await sb.rpc('poker_me');
-  if (!meErr && meInfo && !meInfo.owner) {
-    showGate(`<div class="gate"><div class="logo">♠</div><h1>אין הרשאה</h1><p class="muted">החשבון ${esc(userEmail)} לא מורשה להשתמש באפליקציה.</p>
-      <button class="btn ghost big" data-a="logout">התנתק</button></div>`);
-    return;
-  }
   render();
   try {
     await store.load();
