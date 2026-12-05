@@ -57,6 +57,9 @@ try {
   // new night, host Idan
   await click('[data-a="go"][data-to="#/new"]');
   await page.fill('#newDate', '2026-12-10');
+  const shownDate = await text('.date-show');
+  check('date shown day first', shownDate.trim() === 'יום ה׳ 10/12/2026', shownDate);
+  await shot('01b-new-night');
   await click('[data-a="createNight"]');
   await page.waitForSelector('text=מי משחק הערב?');
   const seatedChips = await page.locator('.chips .chip.on').count();

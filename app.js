@@ -32,6 +32,15 @@ function signed(n, { blankZero = true } = {}) {
   return `<span class="num ${r > 0 ? 'pos' : 'neg'}">${r > 0 ? '+' : '−'}${L.plain(r)}</span>`;
 }
 
+/**
+ * A date picker that always shows day/month/year in Hebrew. The browser's own date box takes its
+ * format from the device language (month first in English), so it sits invisible on top of our label:
+ * tapping still opens the native picker.
+ */
+function dateField(value, attrs) {
+  return `<span class="date-field"><span class="date-show">${esc(L.fullDate(value))}</span><input type="date" class="date-native" value="${esc(value)}" ${attrs}></span>`;
+}
+
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const [name, id] = h.split('/');
@@ -129,7 +138,7 @@ function viewNew() {
     <h2>ערב פוקר חדש</h2>
     <div class="card">
       <label class="f">תאריך</label>
-      <input type="date" id="newDate" value="${L.todayISO()}">
+      ${dateField(L.todayISO(), 'id="newDate"')}
       <label class="f">מי מארח?</label>
       <select id="newHost">${visiblePlayers().map(p => `<option value="${esc(p.id)}" ${p.id === s.settings.defaultHostId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     </div>
@@ -548,7 +557,7 @@ function dlgPayment(d) {
     <label class="f">סכום (₪)</label>
     <input type="text" inputmode="decimal" data-i="payAmount" value="${esc(d.amount)}">
     <label class="f">תאריך</label>
-    <input type="date" data-i="payDate" value="${esc(d.date)}">
+    ${dateField(d.date, 'data-i="payDate"')}
     <label class="f">הערה (לא חובה)</label>
     <input type="text" data-i="payNote" value="${esc(d.note)}" placeholder="למשל: פייבוקס">
     <p class="hint">הסכום נסגר קודם על הערבים הכי ישנים שעוד פתוחים.</p>
@@ -593,7 +602,7 @@ function dlgNightMenu(d) {
   return `
     <h3>${esc(L.dayLabel(n.date))}</h3>
     <label class="f">תאריך</label>
-    <input type="date" data-c="nightDate" data-id="${esc(n.id)}" value="${esc(n.date)}">
+    ${dateField(n.date, `data-c="nightDate" data-id="${esc(n.id)}"`)}
     <label class="f">מארח</label>
     <select data-c="nightHost" data-id="${esc(n.id)}">${visiblePlayers().map(p => `<option value="${esc(p.id)}" ${p.id === n.hostId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     <div class="dlg-foot">
@@ -924,6 +933,13 @@ document.addEventListener('submit', e => {
   f.reset();
 });
 $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') closeDialog(); });
+// Date fields: open the native picker on any tap, and keep the Hebrew label in step with the value
+document.addEventListener('click', e => {
+  if (e.target.matches?.('.date-native')) { try { e.target.showPicker(); } catch { /* older browsers open it themselves */ } }
+});
+document.addEventListener('input', e => {
+  if (e.target.matches?.('.date-native') && e.target.value) e.target.previousElementSibling.textContent = L.fullDate(e.target.value);
+});
 $('#dlg').addEventListener('close', () => { ui.dialog = null; });
 window.addEventListener('hashchange', () => { closeDialog(); render(); window.scrollTo(0, 0); });
 window.addEventListener('online', () => store?.flush());

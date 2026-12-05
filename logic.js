@@ -17,7 +17,9 @@ export function dayLabel(date) {
   const d = new Date(date + 'T12:00:00');
   return `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
 }
-export const todayISO = (d = new Date()) =>
+/** "2026-12-06" → "יום א׳ 6/12/2026" (day first, whatever the device language) */
+export const fullDate = date => `${dayLabel(date)}/${date.slice(0, 4)}`;
+export const todayISO =(d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** 75 → "75", 27.5 → "27.5" */

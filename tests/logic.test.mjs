@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createNight, cashbox, nightTable, nightTotals, nightMessage, balances, allocatePayment,
+  createNight, cashbox, fullDate, nightTable, nightTotals, nightMessage, balances, allocatePayment,
   nightRemaining, previousBalance, reminderMessage, statement, ganyaPayers, DEFAULT_PLAYERS, DEFAULT_SETTINGS,
 } from '../logic.js';
 
@@ -127,4 +127,9 @@ test('message with previous debts, and the reminder', () => {
   const rem = reminderMessage(s);
   assert.match(rem, /^נועם 123$/m);
   assert.match(rem, /^לאורי 240$/m);
+});
+
+test('dates are written day first', () => {
+  assert.equal(fullDate('2026-12-06'), 'יום א׳ 6/12/2026');
+  assert.equal(fullDate('2027-01-21'), 'יום ה׳ 21/1/2027');
 });
