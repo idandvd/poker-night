@@ -85,11 +85,29 @@ begin
   return now();
 end $$;
 
--- A free Supabase project pauses after a quiet week; GitHub pings this every few days.
+-- A free Supabase project pauses after a quiet week; GitHub pings this every day.
+-- A bare "select 1" did not count as activity (the project was paused on 17/12/2026 despite the pings),
+-- so the ping writes a row and reads the documents.
+create table if not exists poker.pings (
+  day date primary key,
+  count int not null default 1,
+  last_at timestamptz not null default now()
+);
+alter table poker.pings enable row level security;
+revoke all on poker.pings from public, anon, authenticated;
+
+drop function if exists public.poker_ping();
 create or replace function public.poker_ping() returns int
-language sql stable security definer set search_path = '' as $$
-  select 1
-$$;
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  n int;
+begin
+  insert into poker.pings (day) values (current_date)
+  on conflict (day) do update set count = poker.pings.count + 1, last_at = now();
+  delete from poker.pings where day < current_date - 60;
+  select count(*) into n from poker.docs;
+  return n;
+end $$;
 
 revoke execute on function public.poker_list(), public.poker_save(jsonb, jsonb), public.poker_ping() from public;
 grant execute on function public.poker_list(), public.poker_save(jsonb, jsonb), public.poker_ping() to anon, authenticated;

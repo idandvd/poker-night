@@ -1,9 +1,10 @@
 # A free Supabase project pauses after a week without activity.
-# This pings it every 3 days (the URL and key are the public ones from config.js).
+# This pings it every day (the URL and key are the public ones from config.js).
+# poker_ping writes a row and reads the documents: a bare "select 1" was not enough activity.
 name: keep Supabase awake
 on:
   schedule:
-    - cron: '17 6 */3 * *'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 jobs:
   ping:
