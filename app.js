@@ -943,7 +943,28 @@ document.addEventListener('input', e => {
 $('#dlg').addEventListener('close', () => { ui.dialog = null; });
 window.addEventListener('hashchange', () => { closeDialog(); render(); window.scrollTo(0, 0); });
 window.addEventListener('online', () => store?.flush());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store?.flush(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') store?.flush();
+  else refreshNow();
+});
+
+// Pick up what another phone changed: on coming back to the app, every 15 seconds while it is open,
+// and on a tap on the save status. Not while a dialog is open or a field is being typed in.
+async function refreshNow({ manual = false } = {}) {
+  if (!store?.refresh || LOCAL) return;
+  const busy = ui.dialog || document.activeElement?.matches?.('input, select, textarea');
+  if (busy && !manual) return;
+  try {
+    const changed = await store.refresh();
+    if (manual) toast(changed ? 'עודכן' : 'הכל מעודכן');
+  } catch (e) {
+    console.warn('refresh failed', e);
+    setStatus('offline');
+    if (manual) toast('אין חיבור לשרת');
+  }
+}
+setInterval(() => { if (document.visibilityState === 'visible') refreshNow(); }, 15000);
+$('#sync').addEventListener('click', () => refreshNow({ manual: true }));
 
 // ---------------------------------------------------------------- start
 function showGate(html) {

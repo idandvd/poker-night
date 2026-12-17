@@ -82,7 +82,7 @@ export function createStore({ backend, defaults, onChange, onStatus, ns = 'poker
       if (again) { again = false; flush(); }
     }
   }
-  const scheduleSave = (delay = 700) => { clearTimeout(timer); timer = setTimeout(flush, delay); };
+  const scheduleSave = (delay = 700) => { clearTimeout(timer); timer = setTimeout(() => { timer = null; flush(); }, delay); };
 
   return {
     get state() { return state; },
@@ -106,6 +106,28 @@ export function createStore({ backend, defaults, onChange, onStatus, ns = 'poker
       persist();
       emit({ loaded: true });
       flush();
+    },
+
+    /**
+     * Pick up changes made on another phone. Does nothing while this phone has changes of its own
+     * waiting to be saved. Returns true if something changed. The undo list is cleared then,
+     * because undoing an older step would also wipe the other phone's change.
+     */
+    async refresh() {
+      if (!backend || saving || timer || pendingChanges().put.length || pendingChanges().del.length) return false;
+      const rows = await backend.load();
+      if (saving || timer || pendingChanges().put.length || pendingChanges().del.length) return false;
+      const serverSaved = new Map(rows.map(r => [`${r.kind}/${r.id}`, JSON.stringify(r.data)]));
+      const same = serverSaved.size === saved.size && [...serverSaved].every(([k, v]) => saved.get(k) === v);
+      onStatus?.('saved');
+      if (same) return false;
+      state = stateFromDocs(rows, defaults);
+      saved = serverSaved;
+      undoStack = [];
+      lsSet(LS_SAVED, Object.fromEntries(saved));
+      persist();
+      emit({ refreshed: true });
+      return true;
     },
 
     /** An undoable change. fn mutates the state in place. */
