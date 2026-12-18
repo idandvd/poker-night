@@ -1,6 +1,7 @@
 import { supabaseConfig } from './config.js';
 import * as L from './logic.js';
 import { createStore } from './store.js';
+import * as T from './timer.js';
 
 // ---------------------------------------------------------------- helpers
 const $ = sel => document.querySelector(sel);
@@ -180,10 +181,87 @@ function stepPlayers(n) {
   `;
 }
 
+// ---------------------------------------------------------------- dealing timer (this phone only)
+const TIMER_KEY = 'poker.timer.v1';
+let timer = (() => { try { return JSON.parse(localStorage.getItem(TIMER_KEY)) || T.timerNew(); } catch { return T.timerNew(); } })();
+let wakeLock = null, audio = null, rang = T.timerDone(timer, Date.now()) && timer.endAt != null;
+
+function saveTimer(t) {
+  timer = t;
+  try { localStorage.setItem(TIMER_KEY, JSON.stringify(t)); } catch { /* private mode */ }
+  rang = false;
+  keepAwake(T.timerRunning(t, Date.now()));
+  tickTimer();
+}
+
+/** Keep the screen on while the timer runs, so the phone does not lock before it rings. */
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* not allowed – the timer still works */ }
+}
+
+/** Three short beeps and a vibration. The sound needs a tap first (the start button gives it). */
+function ring() {
+  try { navigator.vibrate?.([400, 150, 400, 150, 800]); } catch { }
+  if (!audio) return;
+  const t0 = audio.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.0001, t0 + i * 0.5);
+    g.gain.exponentialRampToValueAtTime(0.5, t0 + i * 0.5 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.5 + 0.35);
+    o.start(t0 + i * 0.5); o.stop(t0 + i * 0.5 + 0.4);
+  }
+}
+
+function timerCard() {
+  const now = Date.now(), left = T.timerLeft(timer, now);
+  const running = T.timerRunning(timer, now), done = timer.endAt != null && left === 0;
+  const fresh = !running && left === timer.total;
+  return `
+    <div class="timer ${running ? 'running' : ''} ${done ? 'done' : ''}" id="timer">
+      <div class="timer-face"><span class="muted">טיימר חלוקה</span><b id="timerText" class="num">${T.clock(left)}</b></div>
+      <div class="timer-btns">
+        ${running ? `<button class="btn" data-a="timerPause">עצור</button>`
+          : `<button class="btn primary" data-a="timerStart">${fresh || done ? 'התחל' : 'המשך'}</button>`}
+        <button class="btn ghost" data-a="timerReset" ${fresh ? 'disabled' : ''}>איפוס</button>
+      </div>
+    </div>`;
+}
+
+/** Update the clock in place every quarter second; ring once when it reaches 0. */
+function tickTimer() {
+  const el = $('#timer');
+  const now = Date.now(), left = T.timerLeft(timer, now);
+  const done = timer.endAt != null && left === 0;
+  if (done && !rang) {
+    rang = true;
+    ring();
+    toast('⏰ נגמרו 15 הדקות');
+    keepAwake(false);
+    if (el) el.outerHTML = timerCard();
+    return;
+  }
+  if (!el) return;
+  $('#timerText').textContent = T.clock(left);
+  if (el.classList.contains('running') !== T.timerRunning(timer, now) || el.classList.contains('done') !== done) el.outerHTML = timerCard();
+}
+setInterval(tickTimer, 250);
+keepAwake(T.timerRunning(timer, Date.now()));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { keepAwake(T.timerRunning(timer, Date.now())); tickTimer(); }
+});
+
 function stepGame(n) {
   const box = L.cashbox(n);
   const active = n.seats.filter(s => !s.left), left = n.seats.filter(s => s.left);
   return `
+    ${timerCard()}
     <div class="pot"><span>בקופה</span><b>${L.plain(box.inUnits)}</b><span>כניסות · ${L.plain(box.inMoney)} ₪</span></div>
     <div class="card list">
       ${active.map(s => `
@@ -637,6 +715,14 @@ const actions = {
     if (ui.dialog) closeDialog();
   },
   closeDialog: () => closeDialog(),
+
+  timerStart: () => {
+    try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { }
+    saveTimer(T.timerStart(timer, Date.now()));
+    render();
+  },
+  timerPause: () => { saveTimer(T.timerPause(timer, Date.now())); render(); },
+  timerReset: () => { saveTimer(T.timerReset(timer)); render(); },
 
   createNight: () => {
     const date = $('#newDate').value || L.todayISO();

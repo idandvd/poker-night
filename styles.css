@@ -116,6 +116,18 @@ label.check input, .check-row input { width: 22px; height: 22px; accent-color: v
 .steps button.on { background: var(--felt); color: #fff; border-color: var(--felt); }
 .pot { display: flex; align-items: baseline; justify-content: center; gap: 8px; background: var(--felt); color: #fff; border-radius: 14px; padding: 12px; margin: 8px 0 10px; }
 .pot b { font-size: 30px; }
+.timer { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 8px 0; }
+.timer-face { display: flex; flex-direction: column; line-height: 1.1; }
+.timer-face .muted { font-size: 12px; }
+.timer-face b { font-size: 34px; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
+.timer-btns { display: flex; gap: 6px; }
+.timer-btns .btn { min-width: 74px; }
+.timer.running { border-color: var(--felt-2); background: var(--felt-soft); }
+.timer.running b { color: var(--felt); }
+.timer.done { border-color: var(--red); background: var(--red-soft); animation: timer-flash 1s ease-in-out 6; }
+.timer.done b { color: var(--red); }
+@keyframes timer-flash { 50% { background: #f6c4bb; } }
+@media (prefers-reduced-motion: reduce) { .timer.done { animation: none; } }
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--felt-soft); color: var(--felt); font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
 .stepper button:active { background: var(--felt); color: #fff; }

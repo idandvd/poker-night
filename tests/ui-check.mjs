@@ -87,6 +87,20 @@ try {
   await plus('p04', 1); await click('[data-a="buyIn"][data-pid="p04"][data-d="-1"]'); // +1 then −1
   const pot = await text('.pot b');
   check('pot counts buy-ins', pot === '16', `pot=${pot}`);
+
+  // dealing timer: start, stop, reset
+  check('timer starts at 15:00', (await text('#timerText')) === '15:00');
+  await click('[data-a="timerStart"]');
+  await page.waitForTimeout(1400);
+  const running = await text('#timerText');
+  check('timer counts down', /^14:5\d$/.test(running) && (await page.locator('.timer.running').count()) === 1, running);
+  await shot('03a-timer-running');
+  await click('[data-a="timerPause"]');
+  const stopped = await text('#timerText');
+  await page.waitForTimeout(1200);
+  check('stopped timer stays put', (await text('#timerText')) === stopped && (await text('[data-a="timerStart"]')) === 'המשך', stopped);
+  await click('[data-a="timerReset"]');
+  check('reset back to 15:00', (await text('#timerText')) === '15:00' && (await page.locator('[data-a="timerReset"]').isDisabled()));
   // Amit leaves with 3 (bought 1)
   await click('[data-a="leaveDialog"]:not([data-pid])');
   await click('[data-a="leavePick"][data-pid="p11"]');
