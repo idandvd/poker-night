@@ -119,8 +119,12 @@ label.check input, .check-row input { width: 22px; height: 22px; accent-color: v
 .timer-face { display: flex; flex-direction: column; line-height: 1.1; }
 .timer-face .muted { font-size: 12px; }
 .timer-face b { font-size: 34px; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
-.timer-btns { display: flex; gap: 6px; }
-.timer-btns .btn { min-width: 74px; }
+.timer-btns { display: flex; flex-direction: column; gap: 6px; }
+.timer-btns .btn { min-width: 76px; padding-block: 8px; }
+.timer-set { display: flex; align-items: center; gap: 8px; }
+.timer-set button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--felt-soft); color: var(--felt); font: inherit; font-size: 20px; font-weight: 600; cursor: pointer; display: grid; place-items: center; }
+.timer-set button:disabled { opacity: .35; cursor: default; }
+.timer.running .timer-set button { background: #fff; }
 .timer.running { border-color: var(--felt-2); background: var(--felt-soft); }
 .timer.running b { color: var(--felt); }
 .timer.done { border-color: var(--red); background: var(--red-soft); animation: timer-flash 1s ease-in-out 6; }

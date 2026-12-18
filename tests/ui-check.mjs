@@ -101,6 +101,11 @@ try {
   check('stopped timer stays put', (await text('#timerText')) === stopped && (await text('[data-a="timerStart"]')) === 'המשך', stopped);
   await click('[data-a="timerReset"]');
   check('reset back to 15:00', (await text('#timerText')) === '15:00' && (await page.locator('[data-a="timerReset"]').isDisabled()));
+  await click('[data-a="timerAdd"][data-m="1"]'); await click('[data-a="timerAdd"][data-m="1"]');
+  await click('[data-a="timerAdd"][data-m="-1"]');
+  check('plus/minus a minute', (await text('#timerText')) === '16:00', await text('#timerText'));
+  await shot('03b-timer-16');
+  await click('[data-a="timerAdd"][data-m="-1"]');
   // Amit leaves with 3 (bought 1)
   await click('[data-a="leaveDialog"]:not([data-pid])');
   await click('[data-a="leavePick"][data-pid="p11"]');

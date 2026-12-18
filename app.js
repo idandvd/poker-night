@@ -225,7 +225,14 @@ function timerCard() {
   const fresh = !running && left === timer.total;
   return `
     <div class="timer ${running ? 'running' : ''} ${done ? 'done' : ''}" id="timer">
-      <div class="timer-face"><span class="muted">טיימר חלוקה</span><b id="timerText" class="num">${T.clock(left)}</b></div>
+      <div class="timer-face">
+        <span class="muted">טיימר חלוקה</span>
+        <div class="timer-set">
+          <button data-a="timerAdd" data-m="-1" aria-label="דקה פחות" ${left <= 0 || (fresh && timer.total <= 60000) ? 'disabled' : ''}>−</button>
+          <b id="timerText" class="num">${T.clock(left)}</b>
+          <button data-a="timerAdd" data-m="1" aria-label="דקה יותר">+</button>
+        </div>
+      </div>
       <div class="timer-btns">
         ${running ? `<button class="btn" data-a="timerPause">עצור</button>`
           : `<button class="btn primary" data-a="timerStart">${fresh || done ? 'התחל' : 'המשך'}</button>`}
@@ -242,7 +249,7 @@ function tickTimer() {
   if (done && !rang) {
     rang = true;
     ring();
-    toast('⏰ נגמרו 15 הדקות');
+    toast('⏰ הזמן נגמר');
     keepAwake(false);
     if (el) el.outerHTML = timerCard();
     return;
@@ -723,6 +730,10 @@ const actions = {
   },
   timerPause: () => { saveTimer(T.timerPause(timer, Date.now())); render(); },
   timerReset: () => { saveTimer(T.timerReset(timer)); render(); },
+  timerAdd: d => {
+    saveTimer(T.timerAdd(timer, Number(d.m), Date.now()));
+    render();
+  },
 
   createNight: () => {
     const date = $('#newDate').value || L.todayISO();
