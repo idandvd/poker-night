@@ -9,7 +9,6 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: Rubik, system-ui, sans-serif; font-size: 16px; }
 html, body, button, a, input, label, .btn { touch-action: manipulation; } /* no double-tap zoom: tapping + twice adds two buy-ins */
-html, body { overscroll-behavior-y: none; } /* no pull-to-refresh on Android (a reload mid-game); the app refreshes itself */
 a { color: var(--felt); }
 [hidden] { display: none !important; }
 
