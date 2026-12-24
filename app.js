@@ -226,7 +226,7 @@ function beepRound() {
   for (let i = 0; i < 4; i++) {
     const s = t0 + i * 0.25;
     const o = a.createOscillator(), g = a.createGain();
-    o.type = 'square';
+    o.type = 'triangle';
     o.frequency.value = i % 2 ? 1320 : 990;
     o.connect(g); g.connect(ringOut);
     g.gain.setValueAtTime(0.0001, s);
@@ -240,11 +240,11 @@ function ring() {
   stopRing();
   const a = getAudio();
   if (a) {
-    // Square waves through a compressor at full volume: much louder on a phone speaker than a soft sine.
+    // Medium volume: triangle waves (between the soft sine and a harsh square wave).
     const comp = a.createDynamicsCompressor();
     comp.threshold.value = -10; comp.ratio.value = 4;
     ringOut = a.createGain();
-    ringOut.gain.value = 1;
+    ringOut.gain.value = 0.7;
     ringOut.connect(comp); comp.connect(a.destination);
   }
   const until = Date.now() + RING_MS;
