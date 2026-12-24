@@ -204,20 +204,52 @@ async function keepAwake(on) {
   } catch { /* not allowed – the timer still works */ }
 }
 
-/** Three short beeps and a vibration. The sound needs a tap first (the start button gives it). */
+/**
+ * A loud alarm: bursts of four two-tone beeps for about 15 seconds, with vibration,
+ * until any tap on the screen stops it. The sound needs a tap first (the start button gives it).
+ */
+const RING_ROUNDS = 9, RING_ROUND = 1.7; // seconds per round: 4 beeps + a pause
+let ringOut = null, ringBuzz = null;
 function ring() {
-  try { navigator.vibrate?.([400, 150, 400, 150, 800]); } catch { }
+  stopRing();
+  const buzz = [];
+  for (let r = 0; r < RING_ROUNDS; r++) buzz.push(150, 100, 150, 100, 150, 100, 150, 700);
+  try { navigator.vibrate?.(buzz); } catch { }
+  ringBuzz = setTimeout(stopRing, RING_ROUNDS * RING_ROUND * 1000);
   if (!audio) return;
-  const t0 = audio.currentTime;
-  for (let i = 0; i < 3; i++) {
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
-    g.gain.setValueAtTime(0.0001, t0 + i * 0.5);
-    g.gain.exponentialRampToValueAtTime(0.5, t0 + i * 0.5 + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.5 + 0.35);
-    o.start(t0 + i * 0.5); o.stop(t0 + i * 0.5 + 0.4);
+  try { audio.resume(); } catch { }
+  // Square waves through a compressor at full volume: much louder on a phone speaker than a soft sine.
+  const comp = audio.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.ratio.value = 4;
+  const out = audio.createGain();
+  out.gain.value = 1;
+  out.connect(comp); comp.connect(audio.destination);
+  ringOut = out;
+  const t0 = audio.currentTime + 0.05;
+  for (let r = 0; r < RING_ROUNDS; r++) {
+    for (let i = 0; i < 4; i++) {
+      const s = t0 + r * RING_ROUND + i * 0.25;
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'square';
+      o.frequency.value = i % 2 ? 1320 : 990;
+      o.connect(g); g.connect(out);
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.9, s + 0.01);
+      g.gain.setValueAtTime(0.9, s + 0.17);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.2);
+      o.start(s); o.stop(s + 0.21);
+    }
   }
 }
+function stopRing() {
+  if (!ringOut && !ringBuzz) return;
+  clearTimeout(ringBuzz); ringBuzz = null;
+  try { navigator.vibrate?.(0); } catch { }
+  try { ringOut?.disconnect(); } catch { }
+  ringOut = null;
+}
+// Any tap silences a ringing alarm.
+document.addEventListener('pointerdown', stopRing, true);
 
 function timerCard() {
   const now = Date.now(), left = T.timerLeft(timer, now);
