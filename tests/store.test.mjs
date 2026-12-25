@@ -96,6 +96,16 @@ test('a player seated on one phone and another removed on the other: both happen
   assert.deepEqual(server.docs.get('night/n1').data.seats.map(x => x.playerId).sort(), ['p02', 'p04']);
 });
 
+test('a new phone takes the server\'s settings, it does not push its defaults over them', async () => {
+  const { server, a } = await twoPhonesWithANight();
+  a.act('price', s => { s.settings.buyIn = 25; });
+  await a.flush();
+  const fresh = phone(server, 'FRESH');
+  await fresh.load(); await fresh.flush();
+  assert.equal(fresh.state.settings.buyIn, 25);
+  assert.equal(server.docs.get('settings/main').data.buyIn, 25);
+});
+
 test('merge3: lists of ids and plain values', () => {
   assert.deepEqual(merge3(['a'], ['a', 'b'], ['a', 'c']).sort(), ['a', 'b', 'c']);
   assert.deepEqual(merge3(['a', 'b'], ['b'], ['a', 'b', 'c']).sort(), ['b', 'c']);

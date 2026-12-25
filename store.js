@@ -187,11 +187,14 @@ export function createStore({ backend, defaults, onChange, onStatus, ns = 'poker
      */
     async load() {
       if (!backend) { emit({ loaded: true }); onStatus?.('local'); return; }
-      if (!lsGet(LS_STATE, null)) saved = new Map();   // nothing on this phone yet: take the server's
+      const hadLocal = !!lsGet(LS_STATE, null);
       const rows = await backend.load();
-      if (!lsGet(LS_STATE, null)) state = stateFromDocs([], { ...defaults, players: {} });
-      reconcile(rows);
-      if (!Object.keys(state.players).length) state.players = clone(defaults.players);
+      if (hadLocal) reconcile(rows);
+      else {                                            // nothing on this phone yet: take the server's as is
+        state = stateFromDocs(rows, defaults);
+        saved = new Map(rows.map(r => [`${r.kind}/${r.id}`, canon(r.data)]));
+        lsSet(LS_SAVED, Object.fromEntries(saved));
+      }
       persist();
       emit({ loaded: true });
       flush();
