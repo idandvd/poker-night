@@ -205,18 +205,50 @@ async function keepAwake(on) {
 }
 
 /**
- * A loud alarm: a burst of four two-tone beeps with a vibration every 1.7 seconds for 20 seconds,
- * until any tap on the screen stops it. Each burst is started on its own (and the sound woken up
- * again), so a phone that pauses the audio for a moment does not cut the alarm short.
+ * The alarm: a burst of four two-tone beeps with a vibration every 1.7 seconds for 20 seconds,
+ * until any tap on the screen stops it. After the first burst a recorded voice says the dealing
+ * round is over (the beeps pause while it speaks). Each burst is started on its own (and the sound
+ * woken up again), so a phone that pauses the audio for a moment does not cut the alarm short.
  */
-const RING_MS = 20000, RING_ROUND_MS = 1700;
-let ringing = null, ringOut = null;
+const RING_MS = 20000, RING_ROUND_MS = 1700, VOICE_AT_MS = 1100;
+const VOICE_URL = 'sounds/dealer.mp3', VOICE_TEXT = 'סיבוב חלוקה נגמר, נא להעביר דילר';
+let ringing = null, ringOut = null, voiceTimer = null, voiceOut = null, voiceBuf = null, voiceLoading = false, quietUntil = 0;
 function getAudio() {
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state !== 'running') audio.resume();
+    loadVoice();
   } catch { }
   return audio;
+}
+/** Fetch and decode the announcement once, so it plays at once when the timer ends. */
+async function loadVoice() {
+  if (voiceBuf || voiceLoading || !audio) return;
+  voiceLoading = true;
+  try {
+    const data = await (await fetch(VOICE_URL)).arrayBuffer();
+    voiceBuf = await new Promise((ok, no) => audio.decodeAudioData(data, ok, no));
+  } catch { /* falls back to the phone's own speech */ }
+  voiceLoading = false;
+}
+function announce() {
+  voiceTimer = null;
+  const a = getAudio();
+  if (a && voiceBuf && a.state === 'running') {
+    quietUntil = Date.now() + voiceBuf.duration * 1000 + 300;
+    voiceOut = a.createGain();
+    voiceOut.gain.value = 1;
+    voiceOut.connect(a.destination);
+    const src = a.createBufferSource();
+    src.buffer = voiceBuf; src.connect(voiceOut); src.start();
+    return;
+  }
+  try { // no recording: the phone's own Hebrew voice, if it has one
+    const u = new SpeechSynthesisUtterance(VOICE_TEXT);
+    u.lang = 'he-IL';
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    quietUntil = Date.now() + 4500;
+  } catch { }
 }
 function beepRound() {
   try { navigator.vibrate?.([150, 100, 150, 100, 150, 100, 150]); } catch { }
@@ -248,12 +280,21 @@ function ring() {
     ringOut.connect(comp); comp.connect(a.destination);
   }
   const until = Date.now() + RING_MS;
+  quietUntil = 0;
   beepRound();
-  ringing = setInterval(() => { if (Date.now() >= until) stopRing(); else beepRound(); }, RING_ROUND_MS);
+  voiceTimer = setTimeout(announce, VOICE_AT_MS);
+  ringing = setInterval(() => {
+    if (Date.now() >= until) stopRing();
+    else if (Date.now() >= quietUntil) beepRound();
+  }, RING_ROUND_MS);
 }
 function stopRing() {
   if (!ringing && !ringOut) return;
   clearInterval(ringing); ringing = null;
+  clearTimeout(voiceTimer); voiceTimer = null;
+  try { voiceOut?.disconnect(); } catch { }
+  voiceOut = null;
+  try { speechSynthesis.cancel(); } catch { }
   try { navigator.vibrate?.(0); } catch { }
   try { ringOut?.disconnect(); } catch { }
   ringOut = null;
