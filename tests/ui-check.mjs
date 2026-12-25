@@ -95,7 +95,14 @@ try {
   const running = await text('#timerText');
   check('timer counts down', /^14:5\d$/.test(running) && (await page.locator('.timer.running').count()) === 1, running);
   await shot('03a-timer-running');
+  // ringing with the screen locked: a sound plays only while the option is on and the timer runs
+  await page.evaluate(() => { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.__hum = this; return play.call(this); }; });
+  await page.locator('[data-c="ringLocked"]').check();
+  await page.waitForTimeout(600);
+  const hum = () => page.evaluate(() => window.__hum && !window.__hum.paused && window.__hum.currentTime > 0);
+  check('locked-screen option keeps a sound playing', (await hum()) === true);
   await click('[data-a="timerPause"]');
+  check('and it stops with the timer', (await hum()) === false);
   const stopped = await text('#timerText');
   await page.waitForTimeout(1200);
   check('stopped timer stays put', (await text('#timerText')) === stopped && (await text('[data-a="timerStart"]')) === 'המשך', stopped);

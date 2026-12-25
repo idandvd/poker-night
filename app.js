@@ -191,6 +191,7 @@ function saveTimer(t) {
   try { localStorage.setItem(TIMER_KEY, JSON.stringify(t)); } catch { /* private mode */ }
   rang = false;
   keepAwake(T.timerRunning(t, Date.now()));
+  holdPage();
   tickTimer();
 }
 
@@ -202,6 +203,33 @@ async function keepAwake(on) {
       wakeLock.addEventListener('release', () => { wakeLock = null; });
     } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch { /* not allowed – the timer still works */ }
+}
+
+/**
+ * Ring with the screen locked too (per phone, off by default). A phone freezes a hidden page after a few
+ * minutes, but not one that is playing sound, so while the timer runs we loop a hum too low and
+ * quiet to hear. It has to be a real sound: complete silence does not count as playing.
+ * Off by default because it takes over the phone's media playback, which can pause its music.
+ */
+const LOCKED_KEY = 'poker.timer.locked.v1';
+let ringLocked = (() => { try { return localStorage.getItem(LOCKED_KEY) === '1'; } catch { return false; } })();
+let hum = null;
+function humUrl() {
+  const rate = 8000, n = rate * 10, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(200 * Math.sin(2 * Math.PI * 30 * i / rate)), true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+function holdPage() {
+  const on = ringLocked && (T.timerRunning(timer, Date.now()) || !!ringing);
+  if (!on) { hum?.pause(); return; }
+  if (!hum) { hum = new Audio(humUrl()); hum.loop = true; }
+  if (!hum.paused) return;
+  hum.play().catch(() => { /* needs a tap first; the next one tries again */ });
+  try { navigator.mediaSession.metadata = new MediaMetadata({ title: 'טיימר חלוקה' }); } catch { }
 }
 
 /**
@@ -298,10 +326,13 @@ function stopRing() {
   try { navigator.vibrate?.(0); } catch { }
   try { ringOut?.disconnect(); } catch { }
   ringOut = null;
+  holdPage();
 }
 // Any tap silences a ringing alarm, and wakes the sound up so the alarm can be heard
-// even when the timer was started before the page was reloaded.
-document.addEventListener('pointerdown', () => { stopRing(); getAudio(); }, true);
+// even when the timer was started before the page was reloaded (on touch screens a page may
+// start sound only from the click, not from the finger going down).
+document.addEventListener('pointerdown', stopRing, true);
+document.addEventListener('click', () => { getAudio(); holdPage(); }, true);
 
 function timerCard() {
   const now = Date.now(), left = T.timerLeft(timer, now);
@@ -353,6 +384,7 @@ function stepGame(n) {
   const active = n.seats.filter(s => !s.left), left = n.seats.filter(s => s.left);
   return `
     ${timerCard()}
+    <label class="check timer-locked"><input type="checkbox" data-c="ringLocked" ${ringLocked ? 'checked' : ''}> לצלצל גם כשהמסך נעול <span class="muted tiny">(עלול לעצור מוזיקה בטלפון הזה)</span></label>
     <div class="pot"><span>בקופה</span><b>${L.plain(box.inUnits)}</b><span>כניסות · ${L.plain(box.inMoney)} ₪</span></div>
     <div class="card list">
       ${active.map(s => `
@@ -1044,6 +1076,11 @@ function saveMessage(nightId, text) {
 
 // change events (inputs that save on blur / select)
 const changes = {
+  ringLocked: el => {
+    ringLocked = el.checked;
+    try { localStorage.setItem(LOCKED_KEY, ringLocked ? '1' : '0'); } catch { /* private mode */ }
+    holdPage();
+  },
   final: (el, d) => {
     const v = el.value.trim() === '' ? null : Math.max(0, L.round2(L.num(el.value)));
     store.act(`${nameOf(d.pid)}: סיים עם ${v ?? '—'}`, s => { L.seatOf(s.nights[d.id], d.pid).final = v; });
