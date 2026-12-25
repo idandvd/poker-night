@@ -221,7 +221,10 @@ export function nightMessage(state, night) {
   const me = state.settings.meId;
   const totals = nightTotals(night, me);
   const pay = [], get = [];
-  for (const pid of ledgerIds(night, me)) {
+  const ids = ledgerIds(night, me);
+  // With previous debts, also everyone who owes or is owed from before but did not come tonight
+  if (night.includePrevious) for (const pid of Object.keys(balances(state))) if (!ids.includes(pid)) ids.push(pid);
+  for (const pid of ids) {
     if (pid === me) continue;
     const prev = night.includePrevious ? previousBalance(state, night, pid) : 0;
     const amount = round2((totals[pid] || 0) + prev);

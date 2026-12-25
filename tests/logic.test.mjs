@@ -124,6 +124,14 @@ test('message with previous debts, and the reminder', () => {
   assert.match(msg, /^משה 120 \(כולל 60 מקודם\)$/m);
   assert.match(msg, /^לאורי 480 \(כולל זיכוי 240 מקודם\)$/m);
   assert.match(msg, /כולל חובות קודמים$/);
+
+  // someone who owes from before but did not come tonight is in the message too
+  const c = night0312(s); c.id = 'n3'; c.date = '2026-12-17'; c.includePrevious = true;
+  c.seats = c.seats.filter(x => x.playerId !== P.c);
+  const withAbsent = nightMessage(s, c);
+  assert.match(withAbsent, /^משה 60 \(כולל 60 מקודם\)$/m);
+  c.includePrevious = false;
+  assert.doesNotMatch(nightMessage(s, c), /משה/);
   const rem = reminderMessage(s);
   assert.match(rem, /^נועם 123$/m);
   assert.match(rem, /^לאורי 240$/m);
